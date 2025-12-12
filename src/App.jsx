@@ -35,15 +35,15 @@
 export default App
  */
 
-import React, { useState, useEffect } from 'react';
-import { 
-  Users, 
-  Bed, 
-  Pill, 
-  Home, 
-  ArrowLeft, 
-  Activity, 
-  Thermometer, 
+import React, { useState, useEffect } from "react";
+import {
+  Users,
+  Bed,
+  Pill,
+  Home,
+  ArrowLeft,
+  Activity,
+  Thermometer,
   Clock,
   Heart,
   Wind,
@@ -163,7 +163,7 @@ const ECGGraph = () => (
 );
 
 // --- APP KOMPONENTE ---
-export default function App() {
+function App() {
   const [history, setHistory] = useState([{ view: 'HOME', context: {} }]);
   const [currentTime, setCurrentTime] = useState(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
 
@@ -504,6 +504,203 @@ export default function App() {
           scrollbar-width: none;
         }
       `}</style>
+    </div>
+  );
+}
+
+
+
+export default function NurseWatchApp() {
+  const [history, setHistory] = useState([{ view: 'HOME', context: {} }]);
+  const [currentTime, setCurrentTime] = useState(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+
+  useEffect(() => {
+    const timer = setInterval(() => setCurrentTime(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const { view, context } = history[history.length - 1];
+
+  const navigateTo = (newView, newContext = {}) => setHistory(prev => [...prev, { view: newView, context: { ...context, ...newContext } }]);
+  const goBack = () => history.length > 1 && setHistory(prev => prev.slice(0, -1));
+  const goHome = () => setHistory([{ view: 'HOME', context: {} }]);
+
+  const ListButton = ({ icon: Icon, label, subLabel, onClick, color = "bg-gray-800" }) => (
+    <button onClick={onClick} className={`w-full ${color} mb-2 p-3 rounded-2xl flex items-center gap-3 active:scale-95 transition-transform text-left`}>
+      <div className="bg-white/10 p-2 rounded-full"><Icon size={18} className="text-blue-300" /></div>
+      <div className="flex-1 overflow-hidden">
+        <div className="font-bold text-sm truncate text-white">{label}</div>
+        {subLabel && <div className="text-xs text-gray-400 truncate">{subLabel}</div>}
+      </div>
+    </button>
+  );
+
+  const MenuGrid = ({ items }) => (
+    <div className="grid grid-cols-2 gap-2 mt-2">
+      {items.map((item, idx) => (
+        <button key={idx} onClick={item.onClick} className="bg-gray-800 aspect-square rounded-2xl flex flex-col items-center justify-center gap-1 active:bg-gray-700 transition-colors p-1">
+          <item.icon size={24} className={item.color || "text-blue-400"} />
+          <span className="text-xs font-medium text-center leading-tight text-white">{item.label}</span>
+        </button>
+      ))}
+    </div>
+  );
+
+  const renderContent = () => {
+    switch (view) {
+      case 'HOME':
+        return (
+          <div className="pt-2">
+            <h2 className="text-center text-blue-300 text-sm font-bold mb-1">Stationsübersicht</h2>
+            <MenuGrid items={[
+              { label: 'Patienten', icon: Users, onClick: () => navigateTo('PATIENT_LIST', { filter: 'ALL' }) },
+              { label: 'Zimmer', icon: Bed, onClick: () => navigateTo('ROOM_LIST') },
+              { label: 'Medis', icon: Pill, onClick: () => navigateTo('MED_LIST', { filter: 'ALL' }) },
+              { label: 'Notfall', icon: AlertCircle, color: 'text-red-500', onClick: () => alert('Notruf ausgelöst') },
+            ]} />
+          </div>
+        );
+      case 'ROOM_LIST':
+        return (
+          <div className="pb-12 pt-2">
+            <h2 className="text-center text-gray-400 text-xs uppercase tracking-wider mb-2">Wähle Zimmer</h2>
+            {ROOMS.map(room => (
+              <ListButton key={room.id} icon={Bed} label={room.label} subLabel={`${getPatientsByRoom(room.id).length} Patienten`} onClick={() => navigateTo('ROOM_DETAIL', { roomId: room.id })} />
+            ))}
+          </div>
+        );
+      case 'ROOM_DETAIL':
+        const room = getRoomById(context.roomId);
+        return (
+          <div className="pt-2">
+            <h2 className="text-center text-white font-bold text-lg mb-0">{room.label}</h2>
+            <p className="text-center text-gray-400 text-xs mb-3">{room.floor}</p>
+            <MenuGrid items={[
+              { label: 'Patienten', icon: Users, onClick: () => navigateTo('PATIENT_LIST', { filter: 'ROOM', roomId: room.id }) },
+              { label: 'Medikation', icon: Pill, onClick: () => navigateTo('MED_LIST', { filter: 'ROOM', roomId: room.id }) },
+              { label: 'Vitalwerte', icon: Activity, onClick: () => navigateTo('ROOM_VITALS_OVERVIEW', { roomId: room.id }) },
+              { label: 'Info', icon: AlertCircle, onClick: () => alert('Reinigung angefordert') },
+            ]} />
+          </div>
+        );
+      case 'ROOM_VITALS_OVERVIEW':
+        const roomPatients = getPatientsByRoom(context.roomId);
+        return (
+          <div className="pb-12 pt-2">
+             <h2 className="text-center text-gray-400 text-xs uppercase tracking-wider mb-2">Monitor Zimmer {context.roomId}</h2>
+             {roomPatients.map(p => (
+               <div key={p.id} onClick={() => navigateTo('PATIENT_VITALS', { patientId: p.id })}
+                    className={`bg-gray-800 mb-2 p-3 rounded-2xl border-l-4 ${p.vitals.hr.status === 'warning' ? 'border-red-500' : 'border-green-500'}`}>
+                 <div className="flex justify-between items-center mb-1"><span className="font-bold text-white text-sm">{p.name}</span><Activity size={14} className={p.vitals.hr.status === 'warning' ? 'text-red-400 animate-pulse' : 'text-green-400'} /></div>
+                 <div className="flex gap-3 text-xs text-gray-300">
+                   <div className="flex items-center gap-1"><Heart size={10}/> {p.vitals.hr.value}</div>
+                   <div className="flex items-center gap-1"><Wind size={10}/> {p.vitals.spo2.value}%</div>
+                 </div>
+               </div>
+             ))}
+          </div>
+        );
+      case 'PATIENT_LIST':
+        const patientsToShow = context.filter === 'ROOM' ? getPatientsByRoom(context.roomId) : PATIENTS;
+        return (
+          <div className="pb-12 pt-2">
+            <h2 className="text-center text-gray-400 text-xs uppercase tracking-wider mb-2">{context.filter === 'ROOM' ? `Patienten ${context.roomId}` : 'Alle Patienten'}</h2>
+            {patientsToShow.map(p => (
+              <ListButton key={p.id} icon={Users} label={p.name} subLabel={`Zimmer ${p.room} • ${p.status}`} onClick={() => navigateTo('PATIENT_DETAIL', { patientId: p.id })} />
+            ))}
+          </div>
+        );
+      case 'PATIENT_DETAIL':
+        const p = getPatientById(context.patientId);
+        return (
+          <div className="pt-1">
+            <div className="text-center mb-2">
+              <h2 className="text-white font-bold text-md leading-tight">{p.name}</h2>
+              <div className="flex justify-center gap-2 text-xs text-gray-400 mt-1">
+                <span className="bg-gray-800 px-2 py-0.5 rounded">Al: {p.age}</span>
+                <span className={`px-2 py-0.5 rounded ${p.status === 'Kritisch' ? 'bg-red-900 text-red-200' : 'bg-green-900 text-green-200'}`}>{p.status}</span>
+              </div>
+            </div>
+            <MenuGrid items={[
+              { label: 'Zum Zimmer', icon: Bed, onClick: () => navigateTo('ROOM_DETAIL', { roomId: p.room }) },
+              { label: 'Medikation', icon: Pill, onClick: () => navigateTo('MED_LIST', { filter: 'PATIENT', patientId: p.id }) },
+              { label: 'Monitor', icon: Activity, onClick: () => navigateTo('PATIENT_VITALS', { patientId: p.id }) },
+              { label: 'Kurve', icon: Thermometer, onClick: () => navigateTo('PATIENT_VITALS', { patientId: p.id }) },
+            ]} />
+          </div>
+        );
+      case 'PATIENT_VITALS':
+        const pv = getPatientById(context.patientId);
+        const v = pv.vitals;
+        return (
+          <div className="pt-1 pb-16">
+            <h2 className="text-center text-white font-bold text-sm mb-2">{pv.name}</h2>
+            <div className="mb-3">
+              <div className="flex justify-between items-end px-1 mb-1">
+                <span className="text-xs text-gray-400 uppercase">EKG (II)</span>
+                <span className={`text-xl font-bold ${v.hr.status === 'warning' ? 'text-red-400' : 'text-green-400'}`}>{v.hr.value} <span className="text-xs font-normal text-gray-400">bpm</span></span>
+              </div>
+              <ECGGraph />
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div className="bg-gray-800 p-3 rounded-2xl">
+                <div className="flex justify-between items-start mb-1"><Wind size={16} className="text-blue-400"/><TrendIcon direction={v.spo2.trend} /></div>
+                <div className="text-2xl font-bold text-white">{v.spo2.value}<span className="text-sm text-gray-400 font-normal">%</span></div>
+              </div>
+              <div className="bg-gray-800 p-3 rounded-2xl">
+                 <div className="flex justify-between items-start mb-1"><Droplets size={16} className="text-pink-400"/><span className="text-xs text-gray-500">mmHg</span></div>
+                <div className="text-lg font-bold text-white leading-none mt-1">{v.bp.sys}</div>
+                <div className="text-sm text-gray-400 leading-none">/ {v.bp.dia}</div>
+              </div>
+            </div>
+          </div>
+        );
+      case 'MED_LIST':
+        let medsToShow = context.filter === 'ROOM' ? getMedsByRoom(context.roomId) : (context.filter === 'PATIENT' ? getMedsByPatient(context.patientId) : MEDS);
+        let title = context.filter === 'ROOM' ? `Meds Zimmer ${context.roomId}` : (context.filter === 'PATIENT' ? "Verordnung" : "Alle Medikamente");
+        return (
+          <div className="pb-12 pt-2">
+             <h2 className="text-center text-gray-400 text-xs uppercase tracking-wider mb-2">{title}</h2>
+             {medsToShow.map(m => (
+               <div key={m.id} className="bg-gray-800 mb-2 p-3 rounded-2xl flex items-center justify-between">
+                 <div className="flex items-center gap-3"><div className="bg-blue-500/20 text-blue-300 p-2 rounded-full"><Pill size={16} /></div>
+                   <div><div className="text-white font-bold text-sm">{m.name}</div><div className="text-xs text-gray-400">{context.filter === 'PATIENT' ? m.time : getPatientById(m.patientId).name}</div></div>
+                 </div>
+                 <div className="w-6 h-6 rounded-full border-2 border-gray-600"></div>
+               </div>
+             ))}
+             {context.filter === 'PATIENT' && <button onClick={() => navigateTo('PATIENT_DETAIL', { patientId: context.patientId })} className="w-full mt-4 py-2 text-xs text-blue-400 border border-blue-900 rounded-xl">Zurück</button>}
+          </div>
+        );
+      default: return <div>Error</div>;
+    }
+  };
+
+  // --- HIER IST DER UNTERSCHIED: KEIN RAHMEN MEHR ---
+  // Wir nutzen 100vw und 100vh, um den Bildschirm komplett zu füllen.
+  return (
+    <div className="w-screen h-screen bg-black text-white overflow-hidden flex flex-col font-sans">
+      
+      {/* HEADER (Time) */}
+      <div className="h-8 flex justify-center items-center shrink-0 z-10 bg-black/80 w-full">
+        <div className="flex items-center gap-1 text-xs font-medium text-gray-400">
+          <Clock size={10} />
+          <span>{currentTime}</span>
+        </div>
+      </div>
+
+      {/* CONTENT */}
+      <div className="flex-1 overflow-y-auto no-scrollbar px-4 pb-16 scroll-smooth">
+         {renderContent()}
+      </div>
+
+      {/* FOOTER NAVIGATION (Fixed) */}
+      <div className="absolute bottom-0 w-full h-16 bg-gradient-to-t from-black via-black/90 to-transparent flex justify-between items-center px-6 pb-2 pointer-events-auto">
+        <button onClick={goBack} disabled={history.length <= 1} className={`p-3 rounded-full transition-all ${history.length <= 1 ? 'opacity-30' : 'bg-gray-800 active:bg-blue-600'}`}><ArrowLeft size={20} /></button>
+        <button onClick={goHome} className={`p-3 rounded-full transition-all ${view === 'HOME' ? 'bg-blue-600' : 'bg-gray-800 active:bg-blue-600'}`}><Home size={20} /></button>
+      </div>
+
+      <style>{`.no-scrollbar::-webkit-scrollbar { display: none; } .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }`}</style>
     </div>
   );
 }
